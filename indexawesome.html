@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Swift Codebase Architecture Graph</title>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/3d-force-graph@1.73.0/dist/3d-force-graph.min.js"></script>
+  
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #0b0f19;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #e2e8f0;
+    }
+
+    #3d-graph { width: 100vw; height: 100vh; }
+
+    #sidebar {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 350px;
+      max-height: calc(100vh - 80px);
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      overflow-y: auto;
+      display: none;
+      z-index: 10;
+    }
+
+    #close-btn {
+      position: absolute;
+      top: 12px;
+      right: 16px;
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 1.5rem;
+      font-weight: bold;
+      cursor: pointer;
+      line-height: 1;
+      padding: 4px;
+      transition: color 0.2s ease, transform 0.2s ease;
+    }
+    #close-btn:hover {
+      color: #f43f5e;
+      transform: scale(1.1);
+    }
+
+    h2 { margin-top: 0; padding-right: 24px; color: #38bdf8; font-size: 1.4rem; }
+    h3 { color: #94a3b8; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 20px; }
+    
+    .meta-item { margin-bottom: 12px; font-size: 0.9rem; line-height: 1.4; }
+    .meta-label { color: #64748b; font-weight: bold; display: block; margin-bottom: 2px; }
+    
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .badge.class { background: #0284c7; color: white; }
+    .badge.protocol { background: #a855f7; color: white; }
+
+    .relation-card {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+      border-left: 3px solid #38bdf8;
+    }
+    .relation-card.initialize { border-left-color: #a855f7; } 
+    .relation-card.build { border-left-color: #10b981; }      
+    .relation-card.has_property { border-left-color: #0284c7; }
+    .relation-card.conforms_to { border-left-color: #64748b; }
+    
+    .relationship-type {
+      font-family: monospace;
+      font-weight: bold;
+      color: #f59e0b;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="3d-graph"></div>
+
+  <div id="sidebar">
+    <button id="close-btn" onclick="clearSelection()">&times;</button>
+    <div id="sidebar-content"></div>
+  </div>
+
+  <script>
+    let selectedNode = null;
+    let selectedLink = null;
+
+    const graphData = {
+      "nodes": [
+        { "id": "UserBuilder", "type": "class", "filePath": "./Source/User/UserBuilder.swift" },
+        { "id": "UserViewController", "type": "class", "filePath": "./Source/User/UserViewController.swift" },
+        { "id": "UserPresenter", "type": "class", "filePath": "./Source/User/UserPresenter.swift" },
+        { "id": "UserInteractor", "type": "class", "filePath": "./Source/User/UserInteractor.swift" },
+        { "id": "UserRouter", "type": "class", "filePath": "./Source/User/UserRouter.swift" },
+        { "id": "UserViewProtocol", "type": "protocol", "filePath": "./Source/User/UserInterfaces.swift" },
+        { "id": "UserPresenterProtocol", "type": "protocol", "filePath": "./Source/User/UserInterfaces.swift" },
+        { "id": "UserInteractorInputProtocol", "type": "protocol", "filePath": "./Source/User/UserInterfaces.swift" },
+        { "id": "UserInteractorOutputProtocol", "type": "protocol", "filePath": "./Source/User/UserInterfaces.swift" },
+        { "id": "UserRouterProtocol", "type": "protocol", "filePath": "./Source/User/UserInterfaces.swift" },
+
+        { "id": "ProfileBuilder", "type": "class", "filePath": "./Source/Profile/ProfileBuilder.swift" },
+        { "id": "ProfileViewController", "type": "class", "filePath": "./Source/Profile/ProfileViewController.swift" },
+        { "id": "ProfilePresenter", "type": "class", "filePath": "./Source/Profile/ProfilePresenter.swift" },
+        { "id": "ProfileInteractor", "type": "class", "filePath": "./Source/Profile/ProfileInteractor.swift" },
+        { "id": "ProfileRouter", "type": "class", "filePath": "./Source/Profile/ProfileRouter.swift" },
+        { "id": "ProfileViewProtocol", "type": "protocol", "filePath": "./Source/Profile/ProfileInterfaces.swift" },
+        { "id": "ProfilePresenterProtocol", "type": "protocol", "filePath": "./Source/Profile/ProfileInterfaces.swift" },
+        { "id": "ProfileInteractorInputProtocol", "type": "protocol", "filePath": "./Source/Profile/ProfileInterfaces.swift" },
+        { "id": "ProfileInteractorOutputProtocol", "type": "protocol", "filePath": "./Source/Profile/ProfileInterfaces.swift" },
+        { "id": "ProfileRouterProtocol", "type": "protocol", "filePath": "./Source/Profile/ProfileInterfaces.swift" }
+      ],
+      "links": [
+        { "source": "UserBuilder", "target": "UserViewController", "type": "initialize" },
+        { "source": "UserBuilder", "target": "UserPresenter", "type": "initialize" },
+        { "source": "UserBuilder", "target": "UserInteractor", "type": "initialize" },
+        { "source": "UserBuilder", "target": "UserRouter", "type": "initialize" },
+        { "source": "UserViewController", "target": "UserViewProtocol", "type": "conforms_to" },
+        { "source": "UserPresenter", "target": "UserPresenterProtocol", "type": "conforms_to" },
+        { "source": "UserPresenter", "target": "UserInteractorOutputProtocol", "type": "conforms_to" },
+        { "source": "UserInteractor", "target": "UserInteractorInputProtocol", "type": "conforms_to" },
+        { "source": "UserRouter", "target": "UserRouterProtocol", "type": "conforms_to" },
+        { "source": "UserViewController", "target": "UserPresenterProtocol", "type": "has_property" },
+        { "source": "UserPresenter", "target": "UserViewProtocol", "type": "has_property" },
+        { "source": "UserPresenter", "target": "UserInteractorInputProtocol", "type": "has_property" },
+        { "source": "UserPresenter", "target": "UserRouterProtocol", "type": "has_property" },
+        { "source": "UserInteractor", "target": "UserInteractorOutputProtocol", "type": "has_property" },
+
+        { "source": "ProfileBuilder", "target": "ProfileViewController", "type": "initialize" },
+        { "source": "ProfileBuilder", "target": "ProfilePresenter", "type": "initialize" },
+        { "source": "ProfileBuilder", "target": "ProfileInteractor", "type": "initialize" },
+        { "source": "ProfileBuilder", "target": "ProfileRouter", "type": "initialize" },
+        { "source": "ProfileViewController", "target": "ProfileViewProtocol", "type": "conforms_to" },
+        { "source": "ProfilePresenter", "target": "ProfilePresenterProtocol", "type": "conforms_to" },
+        { "source": "ProfilePresenter", "target": "ProfileInteractorOutputProtocol", "type": "conforms_to" },
+        { "source": "ProfileInteractor", "target": "ProfileInteractorInputProtocol", "type": "conforms_to" },
+        { "source": "ProfileRouter", "target": "ProfileRouterProtocol", "type": "conforms_to" },
+        { "source": "ProfileViewController", "target": "ProfilePresenterProtocol", "type": "has_property" },
+        { "source": "ProfilePresenter", "target": "ProfileViewProtocol", "type": "has_property" },
+        { "source": "ProfilePresenter", "target": "ProfileInteractorInputProtocol", "type": "has_property" },
+        { "source": "ProfilePresenter", "target": "ProfileRouterProtocol", "type": "has_property" },
+        { "source": "ProfileInteractor", "target": "ProfileInteractorOutputProtocol", "type": "has_property" },
+
+        { "source": "UserRouter", "target": "ProfileBuilder", "type": "build" }
+      ]
+    };
+
+    const getId = obj => (typeof obj === 'object' && obj !== null) ? obj.id : obj;
+
+    function clearSelection() {
+      selectedNode = null;
+      selectedLink = null;
+      document.getElementById('sidebar').style.display = 'none';
+      Graph.refresh(); 
+    }
+
+    const Graph = ForceGraph3D()(document.getElementById('3d-graph'))
+      .graphData(graphData)
+      .enableNodeDrag(false)
+      
+      .nodeThreeObject(node => {
+        const isNodeSelected = selectedNode && selectedNode.id === node.id;
+        
+        // 🌟 Separate Color Mapping: Deep anchors for elements, light variants for text layout
+        let sphereColor, textColor, baseGlowColor;
+        
+        if (node.type === 'protocol') {
+          sphereColor = '#a855f7';   // Rich Purple
+          textColor = '#e9d5ff';     // Light Soft Purple Label
+          baseGlowColor = '#a855f7';
+        } else {
+          sphereColor = '#0284c7';   // Deep Sky Blue
+          textColor = '#bae6fd';     // Ice Blue Label
+          baseGlowColor = '#0284c7';
+        }
+
+        // Selected state transforms the core elements white while keeping type-specific glows
+        if (isNodeSelected) {
+          sphereColor = '#ffffff';
+          textColor = '#ffffff';
+        }
+        
+        const group = new THREE.Group();
+
+        // 1. Structural Node Sphere
+        const radius = node.type === 'protocol' ? 2.5 : 4;
+        const geometry = new THREE.SphereGeometry(radius, 16, 16);
+        const material = new THREE.MeshBasicMaterial({ color: sphereColor });
+        const sphere = new THREE.Mesh(geometry, material);
+        group.add(sphere);
+
+        // 2. Focused Aura Glow Configuration
+        if (isNodeSelected) {
+          const glowGeometry = new THREE.SphereGeometry(radius + 2.5, 16, 16);
+          const glowMaterial = new THREE.MeshBasicMaterial({
+            color: baseGlowColor,
+            transparent: true,
+            opacity: 0.4,
+            side: THREE.BackSide
+          });
+          const glowMesh = new THREE.Mesh(glowGeometry, glowMaterial);
+          group.add(glowMesh);
+        }
+
+        // 3. Isolated Text Canvas Text Layering
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.width = 512;  
+        canvas.height = 64;
+        
+        context.font = isNodeSelected ? 'Bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto' : 'Bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto';
+        context.fillStyle = textColor;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(node.id, 256, 32);
+
+        const texture = new THREE.Texture(canvas);
+        texture.needsUpdate = true;
+        const spriteMaterial = new THREE.SpriteMaterial({ map: texture, depthWrite: false });
+        const sprite = new THREE.Sprite(spriteMaterial);
+        
+        sprite.scale.set(60, 7.5, 1);
+        sprite.position.y = node.type === 'protocol' ? -6 : -9; 
+
+        group.add(sprite);
+        return group;
+      })
+
+      // Clean highlight scaling for interactive edges
+      .linkWidth(link => {
+        if (!selectedLink) return 1.5;
+        const isTargetLink = getId(selectedLink.source) === getId(link.source) && getId(selectedLink.target) === getId(link.target);
+        return isTargetLink ? 4.5 : 1.5; 
+      })
+      .linkDirectionalArrowLength(link => {
+        if (!selectedLink) return 4;
+        const isTargetLink = getId(selectedLink.source) === getId(link.source) && getId(selectedLink.target) === getId(link.target);
+        return isTargetLink ? 7 : 4;
+      })
+      .linkDirectionalArrowRelPos(1)
+      .linkColor(link => {
+        if (link.type === 'build') return '#10b981';      
+        if (link.type === 'initialize') return '#a855f7'; 
+        if (link.type === 'conforms_to') return '#64748b'; 
+        return '#3b82f6';                                  
+      })
+      .linkCurvature(link => {
+        const sourceId = getId(link.source);
+        const targetId = getId(link.target);
+        const isBiDirectional = graphData.links.some(l => getId(l.source) === targetId && getId(l.target) === sourceId);
+        return isBiDirectional ? 0.25 : 0;
+      })
+
+      .onLinkClick(link => {
+        selectedLink = link;
+        selectedNode = null; 
+
+        const sidebar = document.getElementById('sidebar');
+        const content = document.getElementById('sidebar-content');
+        
+        const sourceId = getId(link.source);
+        const targetId = getId(link.target);
+        
+        let explanation = "";
+        if (link.type === "initialize") {
+          explanation = `<code>${sourceId}</code> instantiates and constructs an instance of <code>${targetId}</code> during local scope assembly.`;
+        } else if (link.type === "build") {
+          explanation = `⚠️ <strong>Cross-Module Entry Target:</strong> <code>${sourceId}</code> references the static factory entry point <code>${targetId}</code> to build a separate system cluster.`;
+        } else if (link.type === "has_property") {
+          explanation = `<code>${sourceId}</code> maintains an interface reference instance variable tracking <code>${targetId}</code>.`;
+        } else if (link.type === "conforms_to") {
+          explanation = `<code>${sourceId}</code> implements and satisfies the contractual abstract architecture defined by <code>${targetId}</code>.`;
+        }
+
+        content.innerHTML = `
+          <h2 style="color:#f59e0b;">Relationship</h2>
+          <div class="meta-item"><span class="meta-label">Origin Entity:</span><strong>${sourceId}</strong></div>
+          <div class="meta-item"><span class="meta-label">Structural Link Archetype:</span><span class="relationship-type" style="color: ${link.type === 'build' ? '#10b981' : link.type === 'initialize' ? '#a855f7' : '#38bdf8'}">${link.type}</span></div>
+          <div class="meta-item"><span class="meta-label">Destination Entity:</span><strong>${targetId}</strong></div>
+          
+          <h3>Architecture Context</h3>
+          <div class="relation-card ${link.type}">${explanation}</div>
+        `;
+        sidebar.style.display = 'block';
+        Graph.refresh();
+      })
+
+      .onNodeClick(node => {
+        selectedNode = node;
+        selectedLink = null; 
+
+        const sidebar = document.getElementById('sidebar');
+        const content = document.getElementById('sidebar-content');
+        
+        const outgoing = graphData.links.filter(l => getId(l.source) === node.id);
+        const incoming = graphData.links.filter(l => getId(l.target) === node.id);
+        
+        let dependenciesHtml = '';
+        
+        outgoing.forEach(l => {
+          dependenciesHtml += `
+            <div class="relation-card ${l.type}">
+              <strong>Outbound Connection:</strong><br/>
+              <code>this</code> <span class="relationship-type">──${l.type}──►</span> <code>${getId(l.target)}</code>
+            </div>`;
+        });
+
+        incoming.forEach(l => {
+          dependenciesHtml += `
+            <div class="relation-card ${l.type}">
+              <strong>Inbound Connection:</strong><br/>
+              <code>${getId(l.source)}</code> <span class="relationship-type">──${l.type}──►</span> <code>this</code>
+            </div>`;
+        });
+
+        content.innerHTML = `
+          <h2>${node.id}</h2>
+          <div class="meta-item">
+            <span class="badge ${node.type}">${node.type}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Source File Location:</span>
+            <small style="word-break:break-all; font-family: monospace;">${node.filePath}</small>
+          </div>
+          
+          <h3>Structural Topology</h3>
+          ${dependenciesHtml || '<p style="font-size:0.85rem; color:#64748b;">Isolated entity (Root anchor with external instantiation context).</p>'}
+        `;
+        sidebar.style.display = 'block';
+        Graph.refresh();
+      })
+
+      .onBackgroundClick(() => {
+        clearSelection();
+      });
+
+    Graph.d3Force('charge').strength(-250);
+  </script>
+</body>
+</html>

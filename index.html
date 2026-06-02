@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Swift Codebase 3D Graph</title>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/3d-force-graph@1.73.0/dist/3d-force-graph.min.js"></script>
+  
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #0b0f19;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #e2e8f0;
+    }
+
+    #3d-graph { width: 100vw; height: 100vh; }
+
+    #sidebar {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 350px;
+      max-height: calc(100vh - 80px);
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      overflow-y: auto;
+      display: none;
+      z-index: 10;
+    }
+
+    h2 { margin-top: 0; color: #38bdf8; font-size: 1.4rem; }
+    h3 { color: #94a3b8; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 20px; }
+    
+    .meta-item { margin-bottom: 8px; font-size: 0.9rem; line-height: 1.4; }
+    .meta-label { color: #64748b; font-weight: bold; }
+    
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: bold;
+    }
+    .badge.class { background: #0284c7; color: white; }
+    .badge.protocol { background: #c084fc; color: black; }
+    .badge.dormant { background: #ef4444; color: white; animation: pulse 2s infinite; }
+
+    ul { padding-left: 20px; margin: 8px 0; font-size: 0.9rem; }
+    li { margin-bottom: 4px; }
+    
+    .connection-item {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+      border-left: 3px solid #38bdf8;
+    }
+    
+    .arrow-indicator { color: #38bdf8; font-weight: bold; }
+    .edge-type-title { color: #f59e0b; font-weight: bold; font-family: monospace; }
+
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+  </style>
+</head>
+<body>
+
+  <div id="3d-graph"></div>
+
+  <div id="sidebar">
+    <div id="sidebar-content"></div>
+  </div>
+
+  <script>
+    const graphData = {
+      "nodes": [
+        { "id": "UserViewController", "type": "class", "filePath": "./Source/User/UserViewController.swift", "methods": ["viewDidLoad()", "didTapFetchButton()"], "isDormant": false },
+        { "id": "UserPresenter", "type": "class", "filePath": "./Source/User/UserPresenter.swift", "methods": ["loadUserData()", "didFetchSuccess()"], "isDormant": false },
+        { "id": "UserPresenterProtocol", "type": "protocol", "filePath": "./Source/User/UserProtocols.swift", "methods": ["loadUserData()"], "isDormant": false },
+        { "id": "DormantHelperService", "type": "class", "filePath": "./Source/Utils/DormantHelperService.swift", "methods": ["oldUnusedUtility()"], "isDormant": true }
+      ],
+      "links": [
+        { "source": "UserViewController", "target": "UserPresenter", "type": "calls_presenter", "details": [{"callerMethod": "didTapFetchButton()", "calledMethod": "loadUserData()", "line": 24}] },
+        { "source": "UserPresenter", "target": "UserViewController", "type": "updates_view", "details": [{"callerMethod": "didFetchSuccess()", "calledMethod": "showUser()", "line": 45}] },
+        { "source": "UserPresenter", "target": "UserPresenterProtocol", "type": "conforms_to", "details": [] },
+        { "source": "UserViewController", "target": "UserPresenterProtocol", "type": "depends_on_protocol", "details": [] }
+      ]
+    };
+
+    const getId = obj => (typeof obj === 'object' && obj !== null) ? obj.id : obj;
+
+    const Graph = ForceGraph3D()(document.getElementById('3d-graph'))
+      .graphData(graphData)
+      
+      // Node Drawing Configuration
+      .nodeThreeObject(node => {
+        let nodeColor = node.type === 'protocol' ? '#c084fc' : '#0284c7';
+        if (node.isDormant) nodeColor = '#ef4444';
+
+        const group = new THREE.Group();
+        const radius = node.type === 'protocol' ? 2 : 4;
+        const geometry = new THREE.SphereGeometry(radius, 16, 16);
+        const material = new THREE.MeshBasicMaterial({ color: nodeColor });
+        const sphere = new THREE.Mesh(geometry, material);
+        group.add(sphere);
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.width = 256;
+        canvas.height = 64;
+        context.font = 'Bold 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto';
+        context.fillStyle = nodeColor;
+        context.textAlign = 'center';
+        context.fillText(node.id, 128, 40);
+
+        const texture = new THREE.Texture(canvas);
+        texture.needsUpdate = true;
+        const spriteMaterial = new THREE.SpriteMaterial({ map: texture, depthWrite: false });
+        const sprite = new THREE.Sprite(spriteMaterial);
+        
+        sprite.scale.set(40, 10, 1);
+        sprite.position.y = node.type === 'protocol' ? -6 : -9; 
+
+        group.add(sprite);
+        return group;
+      })
+
+      // Link Lines Configuration
+      .linkDirectionalArrowLength(3.5)
+      .linkDirectionalArrowRelPos(1)
+      .linkCurvature(link => {
+        const sourceId = getId(link.source);
+        const targetId = getId(link.target);
+        const isBiDirectional = graphData.links.some(l => getId(l.source) === targetId && getId(l.target) === sourceId);
+        return isBiDirectional ? 0.25 : 0;
+      })
+
+      // Click Link Interaction Handler
+      .onLinkClick(link => {
+        const sidebar = document.getElementById('sidebar');
+        const content = document.getElementById('sidebar-content');
+        
+        const sourceId = getId(link.source);
+        const targetId = getId(link.target);
+        
+        // Build call details trace
+        let traceHtml = '';
+        if (link.details && link.details.length > 0) {
+          link.details.forEach(d => {
+            traceHtml += `
+              <div class="connection-item">
+                <span class="meta-label">Caller Method:</span><br/>
+                <code>${d.callerMethod}</code><br/>
+                <span class="arrow-indicator">└── calls ──►</span><br/>
+                <span class="meta-label">Target Method:</span><br/>
+                <code>${targetId}.${d.calledMethod}</code><br/>
+                <small style="color:#64748b; display:block; margin-top: 4px;">Location: Line ${d.line}</small>
+              </div>`;
+          });
+        } else {
+          traceHtml = `<p style="font-size:0.85rem; color:#64748b;">No code-level function calls tracked. This connection exists because of structure type arrangements (e.g. subclassing or protocol conformation).</p>`;
+        }
+
+        content.innerHTML = `
+          <h2 style="color:#f59e0b;">Link Connection</h2>
+          <div class="meta-item">
+            <span class="meta-label">From Node:</span><br/><strong>${sourceId}</strong>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Relation Type:</span><br/><span class="edge-type-title">${link.type}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">To Node:</span><br/><strong>${targetId}</strong>
+          </div>
+          
+          <h3>Execution Trace Context</h3>
+          ${traceHtml}
+        `;
+        
+        sidebar.style.display = 'block';
+      })
+
+      // Click Node Interaction Handler
+      .onNodeClick(node => {
+        const sidebar = document.getElementById('sidebar');
+        const content = document.getElementById('sidebar-content');
+        
+        const outgoingLinks = graphData.links.filter(l => getId(l.source) === node.id);
+        const methodsList = node.methods.map(m => `<li><code>${m}</code></li>`).join('');
+        
+        let callsHtml = '';
+        outgoingLinks.forEach(link => {
+          if (link.details && link.details.length > 0) {
+            link.details.forEach(d => {
+              callsHtml += `
+                <div class="connection-item">
+                  <strong>${d.callerMethod}</strong><br/>
+                  <span class="arrow-indicator">└──►</span> 
+                  <code>${getId(link.target)}.${d.calledMethod}</code>
+                  <br/><small style="color:#64748b">Line ${d.line}</small>
+                </div>`;
+            });
+          }
+        });
+
+        content.innerHTML = `
+          <h2>${node.id}</h2>
+          <div class="meta-item">
+            <span class="badge ${node.type}">${node.type}</span>
+            ${node.isDormant ? '<span class="badge dormant">⚠️ DORMANT</span>' : ''}
+          </div>
+          <div class="meta-item"><span class="meta-label">File:</span> <small style="word-break:break-all;">${node.filePath}</small></div>
+          
+          <h3>Methods Defined</h3>
+          <ul>${methodsList || '<li>None</li>'}</ul>
+          
+          <h3>Function Interactivity</h3>
+          ${callsHtml || '<p style="font-size:0.85rem; color:#64748b;">No direct outgoing method calls tracked.</p>'}
+        `;
+        
+        sidebar.style.display = 'block';
+
+        // const distance = 40;
+        // const distRatio = 1 + distance/Math.hypot(node.x, node.y, node.z);
+        // Graph.cameraPosition(
+        //   { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio },
+        //   node, 
+        //   1200
+        // );
+      });
+
+    Graph.d3Force('charge').strength(-150);
+  </script>
+</body>
+</html>
